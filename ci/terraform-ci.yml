@@ -1,0 +1,68 @@
+stages:
+  - validate
+  - plan
+  - apply
+
+variables:
+  TERRAFORM_VERSION: "1.6.0"
+
+terraform fmt:
+  stage: validate
+  image: hashicorp/terraform:${TERRAFORM_VERSION}
+  script:
+    - cd ${TERRAFORM_DIR}
+    - terraform fmt -check -recursive
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+
+terraform init:
+  stage: validate
+  image: hashicorp/terraform:${TERRAFORM_VERSION}
+  script:
+    - cd ${TERRAFORM_DIR}
+    - terraform init -input=false
+  artifacts:
+    paths:
+      - ${TERRAFORM_DIR}/.terraform
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "develop"
+
+terraform validate:
+  stage: validate
+  image: hashicorp/terraform:${TERRAFORM_VERSION}
+  script:
+    - cd ${TERRAFORM_DIR}
+    - terraform validate
+  dependencies:
+    - terraform init
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "develop"
+
+terraform plan:
+  stage: plan
+  image: hashicorp/terraform:${TERRAFORM_VERSION}
+  script:
+    - cd ${TERRAFORM_DIR}
+    - terraform plan -input=false -out=tfplan
+  env:
+    AWS_ACCESS_KEY_ID: $AWS_ACCESS_KEY_ID
+    AWS_SECRET_ACCESS_KEY: $AWS_SECRET_ACCESS_KEY
+  artifacts:
+    paths:
+      - ${TERRAFORM_DIR}/tfplan
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+
+terraform apply:
+  stage: apply
+  image: hashicorp/terraform:${TERRAFORM_VERSION}
+  script:
+    - cd ${TERRAFORM_DIR}
+    - terraform apply -input=false -auto-approve tfplan
+  env:
+    AWS_ACCESS_KEY_ID: $AWS_ACCESS_KEY_ID
+    AWS_SECRET_ACCESS_KEY: $AWS_SECRET_ACCESS_KEY
+  dependencies:
+    - terraform plan
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
